@@ -1,0 +1,17 @@
+{
+  "name": "@finmanage/shared-types",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "main": "index.ts",
+  "types": "index.ts",
+  "scripts": {
+    "lint": "echo \"(no lint)\"",
+    "typecheck": "tsc --noEmit",
+    "test": "echo \"(no tests)\"",
+    "gen": "supabase gen types typescript --local > database.ts"
+  },
+  "devDependencies": {
+    "typescript": "^5.6.3"
+  }
+}

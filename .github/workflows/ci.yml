@@ -1,0 +1,78 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  web:
+    name: web — lint, typecheck, test
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9.15.9
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: pnpm
+          cache-dependency-path: pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+        working-directory: .
+      - run: pnpm lint
+      - run: pnpm typecheck
+      - run: pnpm test -- --run
+
+  worker:
+    name: worker — ruff, mypy, pytest
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/worker
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install uv
+        run: pipx install uv
+      - run: uv sync --all-extras --dev
+      - run: uv run ruff check .
+      - run: uv run ruff format --check .
+      - run: uv run mypy src
+      - run: uv run pytest -q
+
+  migrations:
+    name: supabase — migrations, seed, RLS + reconciliation (DB tests)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: supabase/setup-cli@v1
+        with:
+          version: latest
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      # db reset (not `migration up`) so seed.sql also runs — the RLS test below
+      # depends on the seeded system categories being present.
+      - run: supabase db start
+      - run: supabase db lint
+      - run: supabase db reset --local
+      - run: pip install "psycopg[binary]" "cryptography>=43" pytest
+      # The DB-gated tests: RLS isolation (P0-4) + the spend reconciliation
+      # persist pipeline (P3). pyproject's pythonpath=["src"] puts finmanage on
+      # the path for the persist test's imports.
+      - name: RLS + reconciliation persist (real Postgres)
+        working-directory: apps/worker
+        run: pytest tests/test_rls.py tests/test_persist.py -v
+        env:
+          SUPABASE_DB_URL: postgresql://postgres:postgres@127.0.0.1:54322/postgres

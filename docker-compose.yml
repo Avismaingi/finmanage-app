@@ -1,0 +1,45 @@
+# Local development — worker only.
+#
+# The web app deliberately is NOT run here. `pnpm dev` (native) is strictly
+# better for it in dev mode (instant hot reload, no rebuild), and running it in
+# a container creates a real conflict: the browser needs NEXT_PUBLIC_* URLs
+# that resolve from *your machine* (127.0.0.1), while server-side code in the
+# same container would need `host.docker.internal` to reach anything outside
+# the container — those two requirements can't both be satisfied by one value.
+# The worker has no such problem (nothing it does is reachable from a browser).
+#
+# `supabase start` (via the Supabase CLI) brings up Postgres/Auth/Storage/etc.
+# as their own containers — this file only adds the worker alongside them.
+#
+# Exit criterion: `docker compose up` serves the worker on :8000, reachable at
+# http://localhost:8000/health, talking to the already-running Supabase stack.
+
+name: finmanage
+
+services:
+  worker:
+    build:
+      context: ./apps/worker
+      dockerfile: Dockerfile
+      target: dev
+    command: uvicorn finmanage.main:app --host 0.0.0.0 --port 8000 --reload
+    ports:
+      - "8000:8000"
+    env_file:
+      - .env
+    environment:
+      - TZ=Asia/Kolkata
+      # Overrides the .env value: from *inside* this container, the Supabase
+      # Postgres container (started separately by `supabase start`) is reached
+      # via the host, not via 127.0.0.1 (which would mean this container itself).
+      - SUPABASE_DB_URL=postgresql://postgres:postgres@host.docker.internal:54322/postgres
+    extra_hosts:
+      # Docker Desktop on Windows/Mac usually provides this automatically;
+      # declaring it explicitly makes it work on Linux hosts too.
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - ./apps/worker:/app
+      - worker_models:/app/models
+
+volumes:
+  worker_models:

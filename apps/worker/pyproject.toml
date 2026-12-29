@@ -1,0 +1,72 @@
+[project]
+name = "finmanage-worker"
+version = "0.0.0"
+description = "FinManage worker — ingestion, prices, news, report + podcast pipeline."
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "fastapi>=0.115",
+    "uvicorn[standard]>=0.32",
+    "pydantic>=2.9",
+    "pydantic-settings>=2.6",
+    "cryptography>=43.0",
+    "httpx>=0.27",
+    "sqlalchemy>=2.0",
+    "psycopg[binary]>=3.2",
+    "apscheduler>=3.10",
+    "structlog>=24.4",
+    # main.py imports adapters.broker.registry unconditionally at startup (Phase 1) —
+    # this is a hard runtime requirement, not an ingest-job extra.
+    "kiteconnect>=5.0",
+]
+
+[project.optional-dependencies]
+ingest = [
+    "google-api-python-client>=2.147",
+    "google-auth-oauthlib>=1.2",
+    "pdfplumber>=0.11",  # statement text/table extraction
+    "pikepdf>=9.0",  # decrypt password-protected statement PDFs (bundles qpdf)
+    "feedparser>=6.0",
+]
+tts = [
+    "kokoro-onnx>=0.4",
+    "soundfile>=0.12",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=8.3",
+    "pytest-asyncio>=0.24",
+    "ruff>=0.7",
+    "mypy>=1.13",
+    "vcrpy>=6.0",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/finmanage"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM", "RUF"]
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+mypy_path = "src"
+packages = ["finmanage"]
+
+[[tool.mypy.overrides]]
+module = ["apscheduler.*", "kiteconnect.*", "feedparser.*", "pdfplumber.*", "pikepdf.*", "kokoro_onnx.*"]
+ignore_missing_imports = true
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+testpaths = ["tests"]
+pythonpath = ["src"]
